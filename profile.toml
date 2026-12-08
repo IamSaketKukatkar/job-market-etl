@@ -1,0 +1,19 @@
+# What counts as a good match. Weights are relative.
+titles = ["python", "automation", "backend", "data engineer", "prompt", "llm", "ai engineer", "sql"]
+avoid = ["senior", "sr", "principal", "staff", "director", "head of", "lead", "manager", "intern"]
+max_years_required = 3
+
+[skills]
+python = 5
+sql = 4
+automation = 4
+selenium = 3
+etl = 3
+api = 2
+llm = 3
+"prompt engineering" = 3
+postgres = 2
+sqlite = 2
+airflow = 2
+pandas = 2
+git = 1
