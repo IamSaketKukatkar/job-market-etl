@@ -1,0 +1,41 @@
+name: daily-digest
+
+on:
+  schedule:
+    - cron: "17 2 * * *"   # 07:47 IST
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # keep the database between runs so trends and "new since yesterday" work
+      - uses: actions/cache@v4
+        with:
+          path: job_market.db
+          key: job-market-db-${{ github.run_id }}
+          restore-keys: job-market-db-
+
+      - name: Fetch
+        run: python -m job_market_etl fetch
+
+      - name: Digest
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          DIGEST_TO: ${{ secrets.DIGEST_TO }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python -m job_market_etl digest --out digest.md --send
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest
+          path: digest.md
