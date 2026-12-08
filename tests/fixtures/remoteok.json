@@ -1,0 +1,10 @@
+[
+  {"legal": "API terms"},
+  {"id": "101", "epoch": 1796600000, "date": "2026-12-06T13:33:20+00:00", "company": "Acme Data",
+   "position": "Python Automation Engineer", "tags": ["python", "selenium", "sql"], "location": "Remote",
+   "salary_min": 60000, "salary_max": 80000, "url": "https://remoteok.com/remote-jobs/101",
+   "description": "<p>Build ETL and automation in <b>Python</b>. 1-2 years experience.</p>"},
+  {"id": "102", "epoch": 1796500000, "date": "2026-12-05T09:46:40+00:00", "company": "BigCorp",
+   "position": "Principal Platform Engineer", "tags": ["go", "kubernetes"], "location": "US",
+   "url": "https://remoteok.com/remote-jobs/102", "description": "10+ years required"}
+]
