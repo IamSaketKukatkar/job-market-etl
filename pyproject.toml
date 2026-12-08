@@ -21,6 +21,9 @@ job-market-etl = "job_market_etl.cli:main"
 [tool.setuptools.packages.find]
 include = ["job_market_etl*"]
 
+[tool.setuptools.package-data]
+job_market_etl = ["static/*.html"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

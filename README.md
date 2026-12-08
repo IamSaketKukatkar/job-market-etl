@@ -37,6 +37,18 @@ python -m job_market_etl health         # per-source runs / failures for the las
 
 Needs Python 3.11+ and nothing outside the standard library (pytest for the tests).
 
+### Web dashboard
+
+```bash
+python -m job_market_etl serve          # then open http://127.0.0.1:8000
+```
+
+A small dashboard on top of the same database: run the pipeline from the browser and watch each
+stage (extract, load, score, deliver) update, browse the top matches, see which skills and
+employers show up most, preview the daily digest, and run read-only SQL against the tables and
+views. It is served by `http.server` from the standard library; the SQL console opens the
+database in read-only mode, so queries cannot change data.
+
 ```
 $ python -m job_market_etl fetch
 remotive   fetched   14  new  14
@@ -105,11 +117,12 @@ job_market_etl/
   match.py      scoring against profile.toml
   report.py     queries behind the digest
   notify.py     email / telegram
-  cli.py        fetch | digest | sql | health
+  web.py        dashboard server + JSON API (static/dashboard.html)
+  cli.py        fetch | digest | sql | serve | health
 sql/
   schema.sql    tables + indexes
   views.sql     de-dup, trends, companies, salaries
-tests/          parsers, upserts/de-dup, scoring (run with: pytest)
+tests/          parsers, upserts/de-dup, scoring, dashboard API (run with: pytest)
 ```
 
 ## Adding a source
