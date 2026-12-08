@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "job-market-etl"
+version = "0.1.0"
+description = "Collect job postings from public APIs into SQLite, score them and send a daily digest."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Saket Kukatkar" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+job-market-etl = "job_market_etl.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["job_market_etl*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
