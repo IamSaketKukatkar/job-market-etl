@@ -10,19 +10,28 @@ from .sources import JOB_SOURCES
 log = logging.getLogger("job_market_etl")
 
 
+def fetch_source(con, name, scorer):
+    """Fetch one board and load it. Returns (fetched, new) and records the run either way."""
+    try:
+        jobs = JOB_SOURCES[name]()
+        new = db.upsert_jobs(con, jobs, scorer)
+        db.record_run(con, name, len(jobs), len(new))
+        return len(jobs), len(new)
+    except Exception as e:  # one broken board shouldn't stop the others
+        db.record_run(con, name, 0, 0, repr(e))
+        raise
+
+
 def run_fetch(args):
     con = db.connect(args.db)
     scorer = build_match_scorer(load_profile(args.profile))
     total_new = 0
     for name in args.sources or JOB_SOURCES:
         try:
-            jobs = JOB_SOURCES[name]()
-            new = db.upsert_jobs(con, jobs, scorer)
-            db.record_run(con, name, len(jobs), len(new))
-            total_new += len(new)
-            log.info("%-10s fetched %4d  new %3d", name, len(jobs), len(new))
-        except Exception as e:  # one broken board shouldn't stop the others
-            db.record_run(con, name, 0, 0, repr(e))
+            fetched, new = fetch_source(con, name, scorer)
+            total_new += new
+            log.info("%-10s fetched %4d  new %3d", name, fetched, new)
+        except Exception as e:
             log.warning("%s failed: %s", name, e)
     removed = db.prune_stale_jobs(con, args.keep_days)
     log.info("done: %d new, %d expired", total_new, removed)
@@ -48,6 +57,11 @@ def run_query(args):
         print("\t".join(rows[0].keys()))
     for r in rows:
         print("\t".join("" if v is None else str(v) for v in r))
+
+
+def run_server(args):
+    from .web import serve
+    serve(args.db, args.profile, args.host, args.port)
 
 
 def run_health_check(args):
@@ -77,6 +91,12 @@ def main(argv=None):
     q = sub.add_parser("sql", help="run an ad-hoc query against the database")
     q.add_argument("query")
     q.set_defaults(func=run_query)
+
+    w = sub.add_parser("serve", help="open the web dashboard")
+    w.add_argument("--profile", default="profile.toml")
+    w.add_argument("--host", default="127.0.0.1")
+    w.add_argument("--port", type=int, default=8000)
+    w.set_defaults(func=run_server)
 
     h = sub.add_parser("health", help="per-source run stats for the last week")
     h.set_defaults(func=run_health_check)
