@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>job-market-etl</title>
+<style>
+  :root {
+    --bg: #161a22;        /* page */
+    --panel: #1c212b;     /* surfaces */
+    --raised: #242a36;    /* inputs, active rows */
+    --line: #2d3442;      /* separators that divide data */
+    --text: #e7e9ee;
+    --muted: #8a92a3;
+    --brass: #d9a54a;     /* the one accent: primary action + scores */
+    --teal: #5ec2a8;      /* success only */
+    --red: #e06c6c;
+    --font: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    --code: Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--font); font-feature-settings: "tnum"; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+  .top { display: flex; align-items: center; gap: 14px; padding: 16px 28px; border-bottom: 1px solid var(--line); }
+  .mark { width: 30px; height: 30px; border-radius: 7px; background: var(--brass); color: #1a1406; display: grid; place-items: center; font-weight: 700; }
+  .top h1 { margin: 0; font-size: 17px; font-weight: 600; }
+  .top p { margin: 0; color: var(--muted); font-size: 13px; }
+  .grow { flex: 1; }
+  .last { color: var(--muted); font-size: 13px; }
+  button { font: inherit; cursor: pointer; border: 0; }
+  .run { background: var(--brass); color: #1a1406; font-weight: 600; padding: 9px 18px; border-radius: 8px; }
+  .run:hover { background: #e6b45c; } .run:disabled { opacity: .55; cursor: default; }
+  .quiet { background: var(--raised); color: var(--text); padding: 8px 14px; border-radius: 8px; font-weight: 500; }
+  .quiet:hover { background: #2c3341; }
+
+  main { max-width: 1240px; padding: 22px 28px 48px; }
+
+  /* the focal point: the pipeline, with live numbers at every stage */
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--panel); border-radius: 12px; overflow: hidden; }
+  .stage { padding: 18px 20px 16px; position: relative; border-right: 1px solid var(--line); transition: background .4s; }
+  .stage:last-child { border-right: 0; }
+  .stage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--brass); transform: scaleX(0); transform-origin: left; transition: transform .7s ease; }
+  .stage.on { background: #212734; } .stage.on::after, .stage.done::after { transform: scaleX(1); }
+  .stage.done::after { background: var(--teal); }
+  .stage h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .stage .num { font-size: 34px; font-weight: 600; letter-spacing: -.5px; margin: 2px 0 0; }
+  .stage .what { color: var(--muted); font-size: 13px; }
+  .sources { margin-top: 10px; display: grid; gap: 3px; font-size: 13px; }
+  .sources div { display: flex; justify-content: space-between; color: var(--muted); }
+  .sources b { font-weight: 500; color: var(--text); }
+  .sources .ok b { color: var(--teal); } .sources .bad b { color: var(--red); }
+  .spin { display: inline-block; width: 11px; height: 11px; border: 2px solid #4a4f5c; border-top-color: var(--brass); border-radius: 50%; animation: sp .7s linear infinite; vertical-align: -1px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  .cols { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 34px; margin-top: 30px; }
+  h3 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  .note { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .filters { display: flex; gap: 8px; margin-bottom: 6px; }
+  input, select, textarea { font: inherit; color: var(--text); background: var(--raised); border: 1px solid transparent; border-radius: 8px; padding: 8px 11px; }
+  input:focus, select:focus, textarea:focus { border-color: #4b5466; outline: none; }
+  input[type=search] { flex: 1; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 13px; font-weight: 500; color: var(--muted); padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:hover td { background: #1b2029; }
+  td a { text-decoration: none; font-weight: 500; } td a:hover { color: var(--brass); }
+  .co { color: var(--muted); font-size: 13px; }
+  .score { font-weight: 600; color: var(--brass); font-size: 15px; }
+  .score.mid { color: #b9a37a; } .score.low { color: var(--muted); }
+  .src { color: var(--muted); font-size: 13px; }
+  .empty { color: var(--muted); padding: 22px 0; }
+
+  .bars { display: grid; gap: 9px; margin-bottom: 30px; }
+  .bar { display: grid; grid-template-columns: 128px 1fr 36px; gap: 10px; align-items: center; font-size: 14px; }
+  .bar i { height: 8px; border-radius: 4px; background: var(--brass); width: 0; transition: width .9s ease; opacity: .85; }
+  .bar em { font-style: normal; color: var(--muted); text-align: right; font-size: 13px; }
+  .employers div { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .employers span:last-child { color: var(--muted); }
+
+  .console { margin-top: 36px; background: var(--panel); border-radius: 12px; padding: 20px 22px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; }
+  .examples button { background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 18px; padding: 5px 12px; font-size: 13px; }
+  .examples button:hover { border-color: var(--brass); color: var(--brass); }
+  textarea { width: 100%; min-height: 70px; resize: vertical; font: 14px/1.55 var(--code); background: #141820; }
+  .runbar { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 4px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .result { max-height: 300px; overflow: auto; font-size: 14px; }
+  .error { color: var(--red); padding: 8px 0; }
+
+  .foot { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 34px; margin-top: 36px; }
+  .skills { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+  .skills span b { color: var(--brass); font-weight: 600; margin-left: 4px; }
+
+  dialog { background: #f6f4ef; color: #22252c; border: 0; border-radius: 12px; padding: 26px 34px; width: min(760px, 92vw); max-height: 86vh; }
+  dialog::backdrop { background: rgba(8, 10, 14, .6); }
+  dialog h1 { font-size: 22px; margin: 0 0 4px; } dialog h2 { font-size: 16px; margin: 20px 0 8px; color: #6b4b12; }
+  dialog li { margin: 8px 0; } dialog strong { color: #6b4b12; margin-right: 6px; }
+  dialog table th, dialog table td { border-color: #ddd8cc; color: #22252c; }
+  dialog .close { float: right; background: #e6e1d6; color: #22252c; }
+
+  @media (max-width: 900px) {
+    .flow { grid-template-columns: 1fr 1fr; } .cols, .foot { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="mark" aria-hidden="true">J</div>
+  <div><h1>job-market-etl</h1><p>Collects job postings, stores them in SQLite and ranks them against a skills profile</p></div>
+  <div class="grow"></div>
+  <span class="last" id="last">Not run yet</span>
+  <button class="run" id="runBtn">Run pipeline</button>
+</div>
+
+<main>
+  <section class="flow" aria-label="Pipeline">
+    <div class="stage" id="st1">
+      <h2>1. Extract</h2>
+      <div class="num" id="nPostings">0</div>
+      <div class="what">postings pulled from public job APIs</div>
+      <div class="sources" id="sources"></div>
+    </div>
+    <div class="stage" id="st2">
+      <h2>2. Load</h2>
+      <div class="num" id="nUnique">0</div>
+      <div class="what" id="dupes">unique jobs in SQLite after de-duplication</div>
+    </div>
+    <div class="stage" id="st3">
+      <h2>3. Score</h2>
+      <div class="num" id="nMatches">0</div>
+      <div class="what">strong matches (score 40+) out of <span id="nCompanies">0</span> companies</div>
+    </div>
+    <div class="stage" id="st4">
+      <h2>4. Deliver</h2>
+      <div class="num">07:47</div>
+      <div class="what">daily digest by email or Telegram, scheduled on GitHub Actions</div>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section>
+      <h3>Top matches</h3>
+      <p class="note">Every job is scored 0 to 100 against the skills profile below.</p>
+      <div class="filters">
+        <input type="search" id="q" placeholder="Filter by title or company" aria-label="Filter matches">
+        <select id="min" aria-label="Minimum score"><option value="0">Any score</option><option value="20" selected>20 and above</option><option value="40">40 and above</option></select>
+      </div>
+      <table>
+        <thead><tr><th style="width:56px">Score</th><th>Role</th><th style="width:86px">Source</th></tr></thead>
+        <tbody id="matches"></tbody>
+      </table>
+    </section>
+    <aside>
+      <h3>Skills in demand</h3>
+      <p class="note">Postings mentioning each skill in the last 7 days.</p>
+      <div class="bars" id="trends"></div>
+      <h3>Most active employers</h3>
+      <div class="employers" id="employers"></div>
+    </aside>
+  </div>
+
+  <section class="console">
+    <h3>Query the database</h3>
+    <p class="note" style="margin:0">Read-only SQL against the same tables and views the pipeline writes.</p>
+    <div class="examples" id="examples"></div>
+    <textarea id="sql" spellcheck="false" aria-label="SQL query">SELECT source, COUNT(*) AS postings FROM jobs GROUP BY source ORDER BY postings DESC</textarea>
+    <div class="runbar"><span class="meta" id="sqlMeta"></span><button class="quiet" id="sqlBtn">Run query</button></div>
+    <div class="result" id="sqlOut"></div>
+  </section>
+
+  <div class="foot">
+    <section>
+      <h3>Skills profile</h3>
+      <p class="note">From profile.toml. Higher weight, bigger share of the score.</p>
+      <div class="skills" id="skills"></div>
+    </section>
+    <section>
+      <h3>Daily digest</h3>
+      <p class="note">The same summary GitHub Actions sends every morning.</p>
+      <button class="quiet" id="digestBtn">Preview today's digest</button>
+    </section>
+  </div>
+</main>
+
+<dialog id="digestDlg"><button class="quiet close" id="closeDlg">Close</button><div id="digest"></div></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const api = (path, body) => fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})
+  .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`); return j; });
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = n => Number(n).toLocaleString('en-US');
+
+function countTo(el, to) {
+  const from = +(el.dataset.v || 0); el.dataset.v = to;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(to); return; }
+  const t0 = performance.now();
+  const step = now => { const k = Math.min(1, (now - t0) / 900); el.textContent = fmt(Math.round(from + (to - from) * (1 - (1 - k) ** 3))); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function since(ts) {
+  if (!ts) return 'Not run yet';
+  const m = Math.round((Date.now() - Date.parse(ts.replace(' ', 'T') + 'Z')) / 60000);
+  return m < 1 ? 'Last run just now' : m < 60 ? `Last run ${m} min ago` : `Last run ${Math.round(m / 60)} h ago`;
+}
+
+let summary;
+async function loadSummary() {
+  summary = await api('/api/summary');
+  countTo($('nPostings'), summary.postings); countTo($('nUnique'), summary.unique_jobs);
+  countTo($('nMatches'), summary.good_matches); $('nCompanies').textContent = fmt(summary.companies);
+  const d = summary.postings - summary.unique_jobs;
+  $('dupes').textContent = d > 0 ? `unique jobs in SQLite, ${fmt(d)} cross-posted duplicates removed` : 'unique jobs in SQLite after de-duplication';
+  $('last').textContent = since(summary.last_fetch);
+  if (!$('sources').children.length) $('sources').innerHTML = summary.sources.map(n => `<div id="src-${n}"><span>${n}</span><b></b></div>`).join('');
+}
+async function loadMatches() {
+  const rows = await api(`/api/matches?q=${encodeURIComponent($('q').value)}&min=${$('min').value}&limit=10`);
+  $('matches').innerHTML = rows.length ? rows.map(r => `<tr>
+      <td class="score ${r.match_score >= 40 ? '' : r.match_score >= 20 ? 'mid' : 'low'}">${Math.round(r.match_score)}</td>
+      <td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a><div class="co">${esc(r.company)}, ${esc(r.location || 'Remote')}</div></td>
+      <td class="src">${esc(r.source)}</td></tr>`).join('')
+    : `<tr><td colspan="3" class="empty">${summary && summary.postings ? 'Nothing matches this filter.' : 'No data yet. Run the pipeline to pull the latest postings.'}</td></tr>`;
+}
+async function loadTrends() {
+  const rows = await api('/api/trends?limit=8');
+  if (!rows.length) { $('trends').innerHTML = '<div class="empty">Appears after the first run.</div>'; return; }
+  const max = Math.max(...rows.map(r => r.last_7d));
+  $('trends').innerHTML = rows.map(r => `<div class="bar"><span>${esc(r.tag)}</span><i data-w="${100 * r.last_7d / max}"></i><em>${r.last_7d}</em></div>`).join('');
+  requestAnimationFrame(() => document.querySelectorAll('.bar i').forEach(i => i.style.width = i.dataset.w + '%'));
+}
+async function loadEmployers() {
+  const rows = await api('/api/companies?limit=6');
+  $('employers').innerHTML = rows.length ? rows.map(r => `<div><span>${esc(r.company)}</span><span>${r.openings} openings</span></div>`).join('') : '<div class="empty" style="border:0">Appears after the first run.</div>';
+}
+async function loadProfile() {
+  const p = await api('/api/profile');
+  $('skills').innerHTML = Object.entries(p.skills || {}).map(([k, v]) => `<span>${esc(k)}<b>${v}</b></span>`).join('');
+}
+const refresh = async () => { await loadSummary(); await Promise.all([loadMatches(), loadTrends(), loadEmployers()]); };
+
+async function runPipeline() {
+  const btn = $('runBtn'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Running';
+  const st = [1, 2, 3, 4].map(i => $('st' + i)); st.forEach(s => s.classList.remove('on', 'done'));
+  st[0].classList.add('on');
+  for (const name of summary.sources) {
+    const row = $('src-' + name); row.className = ''; row.querySelector('b').innerHTML = '<span class="spin"></span>';
+    try {
+      const r = await api('/api/fetch', { source: name });
+      row.className = 'ok'; row.querySelector('b').textContent = `${fmt(r.fetched)} fetched, ${fmt(r.new)} new`;
+    } catch (e) { row.className = 'bad'; row.querySelector('b').textContent = 'failed, will retry next run'; }
+  }
+  st[0].classList.replace('on', 'done'); st[1].classList.add('on');
+  await loadSummary();
+  st[1].classList.replace('on', 'done'); st[2].classList.add('on');
+  await Promise.all([loadMatches(), loadTrends(), loadEmployers()]);
+  st[2].classList.replace('on', 'done'); st[3].classList.add('on');
+  setTimeout(() => st[3].classList.replace('on', 'done'), 800);
+  btn.disabled = false; btn.textContent = 'Run pipeline';
+}
+
+const EXAMPLES = {
+  'Postings per board': "SELECT source, COUNT(*) AS postings FROM jobs GROUP BY source ORDER BY postings DESC",
+  'Duplicates across boards': "SELECT COUNT(*) AS postings, COUNT(DISTINCT fingerprint) AS unique_jobs, COUNT(*) - COUNT(DISTINCT fingerprint) AS duplicates FROM jobs",
+  'Remote Python roles': "SELECT title, ROUND(match_score) AS score FROM v_unique_jobs WHERE remote = 1 AND title LIKE '%python%' ORDER BY score DESC LIMIT 10",
+  'Skills per employer': "SELECT c.name AS company, t.name AS skill, COUNT(*) AS jobs FROM jobs j JOIN companies c ON c.id = j.company_id JOIN job_tags jt ON jt.job_id = j.id JOIN tags t ON t.id = jt.tag_id GROUP BY 1, 2 ORDER BY jobs DESC LIMIT 10",
+};
+$('examples').innerHTML = Object.keys(EXAMPLES).map(k => `<button data-k="${esc(k)}">${esc(k)}</button>`).join('');
+$('examples').onclick = e => { const k = e.target.dataset.k; if (k) { $('sql').value = EXAMPLES[k]; runSql(); } };
+
+async function runSql() {
+  $('sqlMeta').textContent = 'Running';
+  try {
+    const r = await api('/api/sql', { sql: $('sql').value });
+    $('sqlMeta').textContent = `${r.rows.length} rows in ${r.ms} ms`;
+    $('sqlOut').innerHTML = `<table><thead><tr>${r.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${r.rows.map(row => `<tr>${row.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  } catch (e) { $('sqlMeta').textContent = ''; $('sqlOut').innerHTML = `<div class="error">${esc(e.message)}. Only SELECT queries run here.</div>`; }
+}
+
+function renderMarkdown(md) {
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const out = []; let list = false, table = null;
+  const flush = () => { if (list) { out.push('</ul>'); list = false; } if (table) { out.push('<table>' + table.join('') + '</table>'); table = null; } };
+  for (const line of md.split('\n')) {
+    if (line.startsWith('|')) {
+      if (/^\|[-\s|]+\|$/.test(line)) continue;
+      const cells = line.split('|').slice(1, -1).map(c => c.trim()), tag = table ? 'td' : 'th';
+      table = table || []; table.push('<tr>' + cells.map(c => `<${tag}>${inline(c)}</${tag}>`).join('') + '</tr>'); continue;
+    }
+    if (table) flush();
+    if (line.startsWith('- ')) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(line.slice(2)) + '</li>'); continue; }
+    flush();
+    const h = line.match(/^(#{1,3}) (.*)/);
+    if (h) out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); else if (line.trim()) out.push('<p>' + inline(line) + '</p>');
+  }
+  flush(); return out.join('\n');
+}
+async function showDigest() { const d = await api('/api/digest'); $('digest').innerHTML = renderMarkdown(d.markdown); $('digestDlg').showModal(); }
+
+$('runBtn').onclick = runPipeline;
+$('sqlBtn').onclick = runSql;
+$('digestBtn').onclick = showDigest;
+$('closeDlg').onclick = () => $('digestDlg').close();
+let t; $('q').oninput = () => { clearTimeout(t); t = setTimeout(loadMatches, 200); };
+$('min').onchange = loadMatches;
+refresh().then(loadProfile);
+</script>
+</body>
+</html>
